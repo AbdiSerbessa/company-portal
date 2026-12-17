@@ -4,7 +4,7 @@ const siteSettingSchema = new mongoose.Schema(
   {
     companyName: {
       type: String,
-      required: true,
+      required: [true, 'Company name is required'],
       trim: true,
       default: 'Company Portal',
     },
@@ -17,14 +17,17 @@ const siteSettingSchema = new mongoose.Schema(
       type: String,
       trim: true,
       lowercase: true,
+      default: '',
     },
     contactPhone: {
       type: String,
       trim: true,
+      default: '',
     },
     address: {
       type: String,
       trim: true,
+      default: '',
     },
     socials: {
       website: { type: String, trim: true, default: '' },
