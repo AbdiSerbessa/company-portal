@@ -3,17 +3,23 @@ import cors from 'cors';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import morgan from 'morgan';
+import cookieParser from 'cookie-parser';
+import authRoutes from './routes/authRoutes.js';
 
 const app = express();
 
 // Security & middleware
 app.use(helmet());
+// Update your existing cors() call to allow cookies from the frontend
 app.use(
   cors({
     origin: process.env.CLIENT_URL || 'http://localhost:5173',
     credentials: true,
   })
 );
+
+
+app.use(cookieParser());
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
@@ -30,7 +36,7 @@ app.get('/api/health', (req, res) => {
     timestamp: new Date().toISOString(),
   });
 });
-
+app.use('/api/auth', authRoutes);
 // 404 handler
 app.use((req, res) => {
   res.status(404).json({ message: `Route not found: ${req.originalUrl}` });
