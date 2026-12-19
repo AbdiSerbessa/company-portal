@@ -8,6 +8,10 @@ import authRoutes from './routes/authRoutes.js';
 import settingRoutes from './routes/settingRoutes.js';
 import pageContentRoutes from './routes/pageContentRoutes.js';
 
+import jobRoutes from './routes/jobRoutes.js';
+import applicationRoutes from './routes/applicationRoutes.js';
+
+
 const app = express();
 
 // Security & middleware
@@ -21,6 +25,9 @@ app.use(
 );
 
 
+
+app.use('/api/jobs', jobRoutes);
+app.use('/api/applications', applicationRoutes);
 app.use('/api/pages', pageContentRoutes);
 app.use('/api/settings', settingRoutes);
 app.use(cookieParser());
