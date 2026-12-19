@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import morgan from 'morgan';
 import cookieParser from 'cookie-parser';
 import authRoutes from './routes/authRoutes.js';
+import settingRoutes from './routes/settingRoutes.js';
 
 const app = express();
 
@@ -18,7 +19,7 @@ app.use(
   })
 );
 
-
+app.use('/api/settings', settingRoutes);
 app.use(cookieParser());
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
