@@ -10,6 +10,8 @@ import pageContentRoutes from './routes/pageContentRoutes.js';
 
 import jobRoutes from './routes/jobRoutes.js';
 import applicationRoutes from './routes/applicationRoutes.js';
+import contactInquiryRoutes from './routes/contactInquiryRoutes.js';
+
 
 
 const app = express();
@@ -25,7 +27,7 @@ app.use(
 );
 
 
-
+app.use('/api/inquiries', contactInquiryRoutes);
 app.use('/api/jobs', jobRoutes);
 app.use('/api/applications', applicationRoutes);
 app.use('/api/pages', pageContentRoutes);
