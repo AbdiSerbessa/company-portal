@@ -18,7 +18,7 @@ const app = express();
 
 // Security & middleware
 app.use(helmet());
-// Update your existing cors() call to allow cookies from the frontend
+
 app.use(
   cors({
     origin: process.env.CLIENT_URL || 'http://localhost:5173',
