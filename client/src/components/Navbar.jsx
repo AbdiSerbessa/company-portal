@@ -29,6 +29,9 @@ export default function Navbar() {
             >
               Dashboard ({user.role})
             </Link>
+            <Link to="/careers" className="text-slate-200 transition hover:text-white">
+  Careers
+</Link>
             <button
               onClick={handleLogout}
               className="cursor-pointer rounded bg-red-600 px-3.5 py-1.5 font-medium text-white transition hover:bg-red-500"
