@@ -3,7 +3,6 @@ import cors from 'cors';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import morgan from 'morgan';
-import cookieParser from 'cookie-parser';
 import authRoutes from './routes/authRoutes.js';
 import settingRoutes from './routes/settingRoutes.js';
 import pageContentRoutes from './routes/pageContentRoutes.js';
