@@ -16,8 +16,16 @@ const TAB_LABELS = {
   inquiries: 'Inquiries',
 };
 
+const SETTING_LABELS = {
+  companyName: 'Company Name',
+  tagline: 'Tagline',
+  email: 'Email',
+  phone: 'Phone',
+  address: 'Address',
+};
+
 export default function Dashboard() {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const allowedTabs = ROLE_TABS[user?.role] || ['pages'];
   const [activeTab, setActiveTab] = useState(allowedTabs[0]);
 
@@ -163,23 +171,14 @@ export default function Dashboard() {
   return (
     <main className="mx-auto max-w-6xl px-6 py-10">
       {/* Header */}
-      <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Dashboard</h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Signed in as <span className="font-medium text-slate-900">{user?.name || user?.email}</span>{' '}
-            <span className="ml-2 rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-semibold uppercase text-blue-700">
-              {user?.role}
-            </span>
-          </p>
-        </div>
-
-        <button
-          onClick={logout}
-          className="cursor-pointer rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
-        >
-          Logout
-        </button>
+      <header className="mb-8 border-b border-slate-200 pb-6">
+        <h1 className="text-2xl font-bold text-slate-900">Dashboard</h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Signed in as <span className="font-medium text-slate-900">{user?.name || user?.email}</span>{' '}
+          <span className="ml-2 rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-semibold uppercase text-blue-700">
+            {user?.role}
+          </span>
+        </p>
       </header>
 
       {/* Tabs */}
@@ -216,8 +215,8 @@ export default function Dashboard() {
           <h2 className="text-lg font-semibold text-slate-900">Company Settings</h2>
           {['companyName', 'tagline', 'email', 'phone', 'address'].map((field) => (
             <div key={field}>
-              <label className="mb-1 block text-xs font-medium capitalize text-slate-700">
-                {field}
+              <label className="mb-1 block text-xs font-medium text-slate-700">
+                {SETTING_LABELS[field]}
               </label>
               <input
                 type="text"
