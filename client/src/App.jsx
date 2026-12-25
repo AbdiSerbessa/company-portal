@@ -2,7 +2,7 @@ import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import ProtectedRoute from './components/ProtectedRoute';
 import Home from './pages/Home';
-import Careers from '/pages/Careers';
+import Careers from './pages/Careers';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import Contact from './pages/Contacts';

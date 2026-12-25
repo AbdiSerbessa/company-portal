@@ -1,18 +1,448 @@
-// src/pages/Dashboard.jsx
+import { useEffect, useState } from 'react';
+import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 
+const ROLE_TABS = {
+  admin: ['settings', 'pages', 'jobs', 'applications', 'inquiries'],
+  editor: ['pages'],
+  hr: ['jobs', 'applications'],
+};
+
+const TAB_LABELS = {
+  settings: 'Company Settings',
+  pages: 'CMS Pages',
+  jobs: 'Jobs',
+  applications: 'Applications',
+  inquiries: 'Inquiries',
+};
+
 export default function Dashboard() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
+  const allowedTabs = ROLE_TABS[user?.role] || ['pages'];
+  const [activeTab, setActiveTab] = useState(allowedTabs[0]);
+
+  // Shared state
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+
+  // Data state
+  const [settings, setSettings] = useState({
+    companyName: '',
+    tagline: '',
+    email: '',
+    phone: '',
+    address: '',
+  });
+  const [pages, setPages] = useState([]);
+  const [newPage, setNewPage] = useState({ title: '', slug: '', content: '', isPublished: true });
+  const [jobs, setJobs] = useState([]);
+  const [newJob, setNewJob] = useState({
+    title: '',
+    department: '',
+    location: '',
+    type: 'Full-time',
+    description: '',
+    isOpen: true,
+  });
+  const [applications, setApplications] = useState([]);
+  const [inquiries, setInquiries] = useState([]);
+
+  const notify = (msg) => {
+    setError('');
+    setMessage(msg);
+    setTimeout(() => setMessage(''), 3000);
+  };
+
+  const notifyError = (err) => {
+    setMessage('');
+    setError(err.response?.data?.message || 'Action failed. Please try again.');
+  };
+
+  const loadTabData = async (tab) => {
+    setError('');
+    try {
+      if (tab === 'settings') {
+        const { data } = await api.get('/settings');
+        const s = data?.data || data || {};
+        setSettings({
+          companyName: s.companyName || '',
+          tagline: s.tagline || '',
+          email: s.email || '',
+          phone: s.phone || '',
+          address: s.address || '',
+        });
+      } else if (tab === 'pages') {
+        const { data } = await api.get('/pages');
+        setPages(data?.data || data || []);
+      } else if (tab === 'jobs') {
+        const { data } = await api.get('/jobs');
+        setJobs(data?.data || data || []);
+      } else if (tab === 'applications') {
+        const { data } = await api.get('/applications');
+        setApplications(data?.data || data || []);
+      } else if (tab === 'inquiries') {
+        const { data } = await api.get('/inquiries');
+        setInquiries(data?.data || data || []);
+      }
+    } catch (err) {
+      notifyError(err);
+    }
+  };
+
+  useEffect(() => {
+    if (!allowedTabs.includes(activeTab)) {
+      setActiveTab(allowedTabs[0]);
+      return;
+    }
+    loadTabData(activeTab);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab]);
+
+  // Handlers
+  const handleSaveSettings = async (e) => {
+    e.preventDefault();
+    try {
+      await api.put('/settings', settings);
+      notify('Company settings updated.');
+    } catch (err) {
+      notifyError(err);
+    }
+  };
+
+  const handleCreatePage = async (e) => {
+    e.preventDefault();
+    try {
+      await api.post('/pages', newPage);
+      setNewPage({ title: '', slug: '', content: '', isPublished: true });
+      notify('CMS page created.');
+      loadTabData('pages');
+    } catch (err) {
+      notifyError(err);
+    }
+  };
+
+  const handleDeletePage = async (id) => {
+    try {
+      await api.delete(`/pages/${id}`);
+      notify('Page deleted.');
+      loadTabData('pages');
+    } catch (err) {
+      notifyError(err);
+    }
+  };
+
+  const handleCreateJob = async (e) => {
+    e.preventDefault();
+    try {
+      await api.post('/jobs', newJob);
+      setNewJob({
+        title: '',
+        department: '',
+        location: '',
+        type: 'Full-time',
+        description: '',
+        isOpen: true,
+      });
+      notify('Job posting created.');
+      loadTabData('jobs');
+    } catch (err) {
+      notifyError(err);
+    }
+  };
+
+  const handleDeleteJob = async (id) => {
+    try {
+      await api.delete(`/jobs/${id}`);
+      notify('Job deleted.');
+      loadTabData('jobs');
+    } catch (err) {
+      notifyError(err);
+    }
+  };
 
   return (
-    <main className="mx-auto max-w-5xl px-6 py-10">
-      <h1 className="text-3xl font-bold text-slate-900">Dashboard</h1>
-      <p className="mt-2 text-slate-600">
-        Signed in as <strong className="text-slate-900">{user?.email}</strong>{' '}
-        <span className="ml-1 rounded bg-slate-200 px-2 py-0.5 text-xs font-medium uppercase text-slate-800">
-          {user?.role}
-        </span>
-      </p>
+    <main className="mx-auto max-w-6xl px-6 py-10">
+      {/* Header */}
+      <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-6">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Dashboard</h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Signed in as <span className="font-medium text-slate-900">{user?.name || user?.email}</span>{' '}
+            <span className="ml-2 rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-semibold uppercase text-blue-700">
+              {user?.role}
+            </span>
+          </p>
+        </div>
+
+        <button
+          onClick={logout}
+          className="cursor-pointer rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
+        >
+          Logout
+        </button>
+      </header>
+
+      {/* Tabs */}
+      <nav className="mb-6 flex flex-wrap gap-2">
+        {allowedTabs.map((tab) => (
+          <button
+            key={tab}
+            onClick={() => setActiveTab(tab)}
+            className={`cursor-pointer rounded-lg px-4 py-2 text-sm font-medium transition ${
+              activeTab === tab
+                ? 'bg-slate-900 text-white'
+                : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
+            }`}
+          >
+            {TAB_LABELS[tab]}
+          </button>
+        ))}
+      </nav>
+
+      {/* Alerts */}
+      {message && (
+        <p className="mb-4 rounded-lg bg-green-50 px-4 py-2.5 text-sm text-green-700">{message}</p>
+      )}
+      {error && (
+        <p className="mb-4 rounded-lg bg-red-50 px-4 py-2.5 text-sm text-red-700">{error}</p>
+      )}
+
+      {/* TAB: SETTINGS */}
+      {activeTab === 'settings' && (
+        <form
+          onSubmit={handleSaveSettings}
+          className="max-w-2xl space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
+        >
+          <h2 className="text-lg font-semibold text-slate-900">Company Settings</h2>
+          {['companyName', 'tagline', 'email', 'phone', 'address'].map((field) => (
+            <div key={field}>
+              <label className="mb-1 block text-xs font-medium capitalize text-slate-700">
+                {field}
+              </label>
+              <input
+                type="text"
+                value={settings[field]}
+                onChange={(e) => setSettings((prev) => ({ ...prev, [field]: e.target.value }))}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+              />
+            </div>
+          ))}
+          <button
+            type="submit"
+            className="cursor-pointer rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-500"
+          >
+            Save Settings
+          </button>
+        </form>
+      )}
+
+      {/* TAB: CMS PAGES */}
+      {activeTab === 'pages' && (
+        <div className="grid gap-8 lg:grid-cols-2">
+          <form
+            onSubmit={handleCreatePage}
+            className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
+          >
+            <h2 className="text-lg font-semibold text-slate-900">Create CMS Page</h2>
+            <input
+              type="text"
+              placeholder="Title"
+              required
+              value={newPage.title}
+              onChange={(e) => setNewPage((p) => ({ ...p, title: e.target.value }))}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+            <input
+              type="text"
+              placeholder="Slug (e.g. about-us)"
+              required
+              value={newPage.slug}
+              onChange={(e) => setNewPage((p) => ({ ...p, slug: e.target.value }))}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+            <textarea
+              rows={4}
+              placeholder="Page content"
+              required
+              value={newPage.content}
+              onChange={(e) => setNewPage((p) => ({ ...p, content: e.target.value }))}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                checked={newPage.isPublished}
+                onChange={(e) => setNewPage((p) => ({ ...p, isPublished: e.target.checked }))}
+              />
+              Published
+            </label>
+            <button
+              type="submit"
+              className="cursor-pointer rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-500"
+            >
+              Add Page
+            </button>
+          </form>
+
+          <div className="space-y-3">
+            <h2 className="text-lg font-semibold text-slate-900">Existing Pages</h2>
+            {pages.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-slate-300 p-6 text-sm text-slate-500">
+                No pages yet.
+              </p>
+            ) : (
+              pages.map((page) => (
+                <div
+                  key={page._id}
+                  className="flex items-start justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+                >
+                  <div>
+                    <h3 className="font-semibold text-slate-900">{page.title}</h3>
+                    <p className="text-xs text-slate-500">/{page.slug}</p>
+                    <p className="mt-1 line-clamp-2 text-sm text-slate-600">{page.content}</p>
+                  </div>
+                  <button
+                    onClick={() => handleDeletePage(page._id)}
+                    className="cursor-pointer text-xs font-medium text-red-600 hover:underline"
+                  >
+                    Delete
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB: JOBS */}
+      {activeTab === 'jobs' && (
+        <div className="grid gap-8 lg:grid-cols-2">
+          <form
+            onSubmit={handleCreateJob}
+            className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
+          >
+            <h2 className="text-lg font-semibold text-slate-900">Post a Job</h2>
+            <input
+              type="text"
+              placeholder="Job Title"
+              required
+              value={newJob.title}
+              onChange={(e) => setNewJob((j) => ({ ...j, title: e.target.value }))}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <input
+                type="text"
+                placeholder="Department"
+                value={newJob.department}
+                onChange={(e) => setNewJob((j) => ({ ...j, department: e.target.value }))}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+              <input
+                type="text"
+                placeholder="Location"
+                value={newJob.location}
+                onChange={(e) => setNewJob((j) => ({ ...j, location: e.target.value }))}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <textarea
+              rows={4}
+              placeholder="Job description"
+              required
+              value={newJob.description}
+              onChange={(e) => setNewJob((j) => ({ ...j, description: e.target.value }))}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+            <button
+              type="submit"
+              className="cursor-pointer rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-500"
+            >
+              Create Job
+            </button>
+          </form>
+
+          <div className="space-y-3">
+            <h2 className="text-lg font-semibold text-slate-900">Open Positions</h2>
+            {jobs.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-slate-300 p-6 text-sm text-slate-500">
+                No jobs posted yet.
+              </p>
+            ) : (
+              jobs.map((job) => (
+                <div
+                  key={job._id}
+                  className="flex items-start justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+                >
+                  <div>
+                    <h3 className="font-semibold text-slate-900">{job.title}</h3>
+                    <p className="text-xs text-slate-500">
+                      {job.department || 'General'} · {job.location || 'Remote'}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => handleDeleteJob(job._id)}
+                    className="cursor-pointer text-xs font-medium text-red-600 hover:underline"
+                  >
+                    Delete
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB: APPLICATIONS */}
+      {activeTab === 'applications' && (
+        <div className="space-y-3">
+          <h2 className="text-lg font-semibold text-slate-900">Job Applications</h2>
+          {applications.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-slate-300 p-6 text-sm text-slate-500">
+              No applications received yet.
+            </p>
+          ) : (
+            applications.map((app) => (
+              <div
+                key={app._id}
+                className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+              >
+                <p className="font-semibold text-slate-900">{app.name || app.applicantName}</p>
+                <p className="text-xs text-slate-500">{app.email}</p>
+                {app.coverLetter && (
+                  <p className="mt-2 text-sm text-slate-700">{app.coverLetter}</p>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* TAB: INQUIRIES */}
+      {activeTab === 'inquiries' && (
+        <div className="space-y-3">
+          <h2 className="text-lg font-semibold text-slate-900">Contact Inquiries</h2>
+          {inquiries.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-slate-300 p-6 text-sm text-slate-500">
+              No inquiries received yet.
+            </p>
+          ) : (
+            inquiries.map((inq) => (
+              <div
+                key={inq._id}
+                className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+              >
+                <div className="flex items-center justify-between">
+                  <p className="font-semibold text-slate-900">{inq.subject}</p>
+                  <span className="text-xs text-slate-500">{inq.email}</span>
+                </div>
+                <p className="text-xs font-medium text-slate-600">{inq.name}</p>
+                <p className="mt-2 text-sm text-slate-700">{inq.message}</p>
+              </div>
+            ))
+          )}
+        </div>
+      )}
     </main>
   );
 }
