@@ -1,11 +1,23 @@
+import mongoose from 'mongoose';
 import PageContent from '../models/PageContent.js';
 
-// @desc    Get all published page content (optionally filter by section)
-// @route   GET /api/pages?section=about
-// @access  Public
+const buildPageFilter = (param) => {
+  const clean = param.trim();
+  if (mongoose.Types.ObjectId.isValid(clean)) {
+    return { _id: clean };
+  }
+  return { slug: clean.toLowerCase() };
+};
+
+// @desc    Get published page content (or all pages for admin/editor with ?all=true)
+// @route   GET /api/pages?section=about&all=true
+// @access  Public (all=true shows drafts)
 export const getPages = async (req, res, next) => {
   try {
-    const filter = { isPublished: true };
+    const filter = {};
+    if (!req.query.all) {
+      filter.isPublished = true;
+    }
     if (req.query.section) {
       filter.section = req.query.section;
     }
@@ -45,22 +57,22 @@ export const getPageBySlug = async (req, res, next) => {
 // @access  Private (admin, editor)
 export const createPage = async (req, res, next) => {
   try {
-    const { slug, title, subtitle, body, section, isPublished } = req.body;
+    const normalizedSlug = req.body.slug?.toLowerCase().trim();
+    const bodyText = req.body.body ?? req.body.content;
+    const { title, subtitle, section, isPublished } = req.body;
 
-    const existing = await PageContent.findOne({
-      slug: slug?.toLowerCase().trim(),
-    });
+    const existing = await PageContent.findOne({ slug: normalizedSlug });
     if (existing) {
       return res.status(409).json({ message: 'A page with this slug already exists' });
     }
 
     const page = await PageContent.create({
-      slug,
+      slug: normalizedSlug,
       title,
       subtitle,
-      body,
+      body: bodyText,
       section,
-      isPublished,
+      isPublished: isPublished ?? true,
       updatedBy: req.user._id,
     });
 
@@ -70,8 +82,8 @@ export const createPage = async (req, res, next) => {
   }
 };
 
-// @desc    Update page content by slug
-// @route   PUT /api/pages/:slug
+// @desc    Update page content by ID or slug
+// @route   PUT /api/pages/:idOrSlug
 // @access  Private (admin, editor)
 export const updatePage = async (req, res, next) => {
   try {
@@ -83,9 +95,13 @@ export const updatePage = async (req, res, next) => {
         updates[field] = req.body[field];
       }
     }
+    if (updates.body === undefined && req.body.content !== undefined) {
+      updates.body = req.body.content;
+    }
 
+    const idOrSlug = req.params.idOrSlug ?? req.params.slug ?? req.params.id;
     const page = await PageContent.findOneAndUpdate(
-      { slug: req.params.slug.toLowerCase().trim() },
+      buildPageFilter(idOrSlug),
       { $set: updates },
       { new: true, runValidators: true }
     );
@@ -100,14 +116,13 @@ export const updatePage = async (req, res, next) => {
   }
 };
 
-// @desc    Delete page content by slug
-// @route   DELETE /api/pages/:slug
+// @desc    Delete page content by ID or slug
+// @route   DELETE /api/pages/:idOrSlug
 // @access  Private (admin, editor)
 export const deletePage = async (req, res, next) => {
   try {
-    const page = await PageContent.findOneAndDelete({
-      slug: req.params.slug.toLowerCase().trim(),
-    });
+    const idOrSlug = req.params.idOrSlug ?? req.params.slug ?? req.params.id;
+    const page = await PageContent.findOneAndDelete(buildPageFilter(idOrSlug));
 
     if (!page) {
       return res.status(404).json({ message: 'Page content not found' });

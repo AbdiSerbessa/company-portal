@@ -6,19 +6,31 @@ import Job from '../models/Jobs.js';
 // @access  Public
 export const submitApplication = async (req, res, next) => {
   try {
-    const { job, fullName, email, phone, coverLetter, resumeUrl } = req.body;
+    const jobId = req.body.job || req.body.jobId;
+    const fullName = req.body.fullName || req.body.applicantName;
+    const email = req.body.email || req.body.applicantEmail;
+    const { phone, coverLetter, resumeUrl } = req.body;
 
-    const existingJob = await Job.findById(job);
+    if (!jobId) {
+      return res.status(400).json({ message: 'Job ID is required' });
+    }
+
+    const existingJob = await Job.findById(jobId);
     if (!existingJob) {
       return res.status(404).json({ message: 'Job posting not found' });
     }
 
-    if (existingJob.status && existingJob.status !== 'open') {
-      return res.status(400).json({ message: 'This job is no longer accepting applications' });
+    if (
+      existingJob.isOpen === false ||
+      (existingJob.status && existingJob.status !== 'open')
+    ) {
+      return res
+        .status(400)
+        .json({ message: 'This job is no longer accepting applications' });
     }
 
     const application = await Application.create({
-      job,
+      job: jobId,
       fullName,
       email,
       phone,

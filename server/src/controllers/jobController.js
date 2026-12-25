@@ -9,10 +9,15 @@ export const getJobs = async (req, res, next) => {
     if (req.query.department) {
       filter.department = req.query.department;
     }
-    if (req.query.status) {
-      filter.status = req.query.status;
+
+    if (req.query.status === 'open') {
+      filter.isOpen = true;
+    } else if (req.query.status === 'closed') {
+      filter.isOpen = false;
+    } else if (req.query.isOpen !== undefined) {
+      filter.isOpen = req.query.isOpen === 'true';
     } else if (!req.query.all) {
-      filter.status = 'open';
+      filter.isOpen = true;
     }
 
     const jobs = await Job.find(filter).sort({ createdAt: -1 });
@@ -44,9 +49,22 @@ export const getJobById = async (req, res, next) => {
 // @access  Private (admin, hr)
 export const createJob = async (req, res, next) => {
   try {
+    const { status, isOpen, type, employmentType, ...rest } = req.body;
+
+    const resolvedIsOpen =
+      typeof isOpen === 'boolean'
+        ? isOpen
+        : status
+          ? status === 'open'
+          : true;
+
+    const normalizedType = (employmentType || type || 'full-time').toLowerCase();
+
     const job = await Job.create({
-      ...req.body,
-      postedBy: req.user._id,
+      ...rest,
+      employmentType: normalizedType,
+      isOpen: resolvedIsOpen,
+      createdBy: req.user._id,
     });
 
     res.status(201).json(job);
@@ -60,9 +78,22 @@ export const createJob = async (req, res, next) => {
 // @access  Private (admin, hr)
 export const updateJob = async (req, res, next) => {
   try {
+    const { status, isOpen, type, employmentType, ...rest } = req.body;
+    const updates = { ...rest };
+
+    if (typeof isOpen === 'boolean') {
+      updates.isOpen = isOpen;
+    } else if (status) {
+      updates.isOpen = status === 'open';
+    }
+
+    if (employmentType || type) {
+      updates.employmentType = (employmentType || type).toLowerCase();
+    }
+
     const job = await Job.findByIdAndUpdate(
       req.params.id,
-      { $set: req.body },
+      { $set: updates },
       { new: true, runValidators: true }
     );
 

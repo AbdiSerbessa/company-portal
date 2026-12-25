@@ -42,6 +42,7 @@ export default function Dashboard() {
     address: '',
   });
   const [pages, setPages] = useState([]);
+  const [pageFilter, setPageFilter] = useState('all'); // 'all' | 'published' | 'drafts'
   const [newPage, setNewPage] = useState({ title: '', slug: '', content: '', isPublished: true });
   const [jobs, setJobs] = useState([]);
   const [newJob, setNewJob] = useState({
@@ -80,10 +81,10 @@ export default function Dashboard() {
           address: s.address || '',
         });
       } else if (tab === 'pages') {
-        const { data } = await api.get('/pages');
+        const { data } = await api.get('/pages?all=true');
         setPages(data?.data || data || []);
       } else if (tab === 'jobs') {
-        const { data } = await api.get('/jobs');
+        const { data } = await api.get('/jobs?all=true');
         setJobs(data?.data || data || []);
       } else if (tab === 'applications') {
         const { data } = await api.get('/applications');
@@ -120,10 +121,27 @@ export default function Dashboard() {
   const handleCreatePage = async (e) => {
     e.preventDefault();
     try {
-      await api.post('/pages', newPage);
+      const createdPublished = newPage.isPublished;
+      await api.post('/pages', {
+        title: newPage.title,
+        slug: newPage.slug,
+        body: newPage.content,
+        isPublished: createdPublished,
+      });
       setNewPage({ title: '', slug: '', content: '', isPublished: true });
-      notify('CMS page created.');
-      loadTabData('pages');
+      notify(createdPublished ? 'CMS page published.' : 'CMS page saved as draft.');
+      await loadTabData('pages');
+    } catch (err) {
+      notifyError(err);
+    }
+  };
+
+  const handleTogglePublish = async (page) => {
+    const nextPublished = !page.isPublished;
+    try {
+      await api.put(`/pages/${page._id}`, { isPublished: nextPublished });
+      notify(nextPublished ? 'Page published.' : 'Page moved to draft.');
+      await loadTabData('pages');
     } catch (err) {
       notifyError(err);
     }
@@ -133,7 +151,7 @@ export default function Dashboard() {
     try {
       await api.delete(`/pages/${id}`);
       notify('Page deleted.');
-      loadTabData('pages');
+      await loadTabData('pages');
     } catch (err) {
       notifyError(err);
     }
@@ -152,7 +170,7 @@ export default function Dashboard() {
         isOpen: true,
       });
       notify('Job posting created.');
-      loadTabData('jobs');
+      await loadTabData('jobs');
     } catch (err) {
       notifyError(err);
     }
@@ -162,11 +180,17 @@ export default function Dashboard() {
     try {
       await api.delete(`/jobs/${id}`);
       notify('Job deleted.');
-      loadTabData('jobs');
+      await loadTabData('jobs');
     } catch (err) {
       notifyError(err);
     }
   };
+
+  const visiblePages = pages.filter((page) => {
+    if (pageFilter === 'published') return Boolean(page.isPublished);
+    if (pageFilter === 'drafts') return !page.isPublished;
+    return true;
+  });
 
   return (
     <main className="mx-auto max-w-6xl px-6 py-10">
@@ -284,28 +308,78 @@ export default function Dashboard() {
           </form>
 
           <div className="space-y-3">
-            <h2 className="text-lg font-semibold text-slate-900">Existing Pages</h2>
-            {pages.length === 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-semibold text-slate-900">Existing Pages</h2>
+              <div className="flex gap-1.5 text-xs">
+                {[
+                  { key: 'all', label: `All (${pages.length})` },
+                  {
+                    key: 'published',
+                    label: `Published (${pages.filter((p) => p.isPublished).length})`,
+                  },
+                  {
+                    key: 'drafts',
+                    label: `Drafts (${pages.filter((p) => !p.isPublished).length})`,
+                  },
+                ].map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setPageFilter(opt.key)}
+                    className={`cursor-pointer rounded-md px-2.5 py-1 font-medium transition ${
+                      pageFilter === opt.key
+                        ? 'bg-slate-900 text-white'
+                        : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {visiblePages.length === 0 ? (
               <p className="rounded-xl border border-dashed border-slate-300 p-6 text-sm text-slate-500">
-                No pages yet.
+                No pages match this filter.
               </p>
             ) : (
-              pages.map((page) => (
+              visiblePages.map((page) => (
                 <div
                   key={page._id}
-                  className="flex items-start justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+                  className="flex items-start justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
                 >
                   <div>
-                    <h3 className="font-semibold text-slate-900">{page.title}</h3>
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-semibold text-slate-900">{page.title}</h3>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                          page.isPublished
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {page.isPublished ? 'Published' : 'Draft'}
+                      </span>
+                    </div>
                     <p className="text-xs text-slate-500">/{page.slug}</p>
-                    <p className="mt-1 line-clamp-2 text-sm text-slate-600">{page.content}</p>
+                    <p className="mt-1 line-clamp-2 text-sm text-slate-600">
+                      {page.body || page.content}
+                    </p>
                   </div>
-                  <button
-                    onClick={() => handleDeletePage(page._id)}
-                    className="cursor-pointer text-xs font-medium text-red-600 hover:underline"
-                  >
-                    Delete
-                  </button>
+                  <div className="flex shrink-0 items-center gap-3">
+                    <button
+                      onClick={() => handleTogglePublish(page)}
+                      className="cursor-pointer text-xs font-medium text-blue-600 hover:underline"
+                    >
+                      {page.isPublished ? 'Unpublish' : 'Publish'}
+                    </button>
+                    <button
+                      onClick={() => handleDeletePage(page._id)}
+                      className="cursor-pointer text-xs font-medium text-red-600 hover:underline"
+                    >
+                      Delete
+                    </button>
+                  </div>
                 </div>
               ))
             )}
