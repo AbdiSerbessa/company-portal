@@ -6,18 +6,14 @@ import morgan from 'morgan';
 import authRoutes from './routes/authRoutes.js';
 import settingRoutes from './routes/settingRoutes.js';
 import pageContentRoutes from './routes/pageContentRoutes.js';
-
 import jobRoutes from './routes/jobRoutes.js';
 import applicationRoutes from './routes/applicationRoutes.js';
 import contactInquiryRoutes from './routes/contactInquiryRoutes.js';
 
-
-
 const app = express();
 
-// Security & middleware
+// 1. Security & CORS
 app.use(helmet());
-
 app.use(
   cors({
     origin: process.env.CLIENT_URL || 'http://localhost:5173',
@@ -25,13 +21,7 @@ app.use(
   })
 );
 
-
-app.use('/api/inquiries', contactInquiryRoutes);
-app.use('/api/jobs', jobRoutes);
-app.use('/api/applications', applicationRoutes);
-app.use('/api/pages', pageContentRoutes);
-app.use('/api/settings', settingRoutes);
-app.use(cookieParser());
+// 2. Body & Cookie parsers (MUST come before routes)
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
@@ -40,7 +30,7 @@ if (process.env.NODE_ENV !== 'production') {
   app.use(morgan('dev'));
 }
 
-// Health check route
+// 3. Health check
 app.get('/api/health', (req, res) => {
   res.status(200).json({
     status: 'ok',
@@ -48,13 +38,21 @@ app.get('/api/health', (req, res) => {
     timestamp: new Date().toISOString(),
   });
 });
+
+// 4. API routes
 app.use('/api/auth', authRoutes);
-// 404 handler
+app.use('/api/inquiries', contactInquiryRoutes);
+app.use('/api/jobs', jobRoutes);
+app.use('/api/applications', applicationRoutes);
+app.use('/api/pages', pageContentRoutes);
+app.use('/api/settings', settingRoutes);
+
+// 5. 404 handler
 app.use((req, res) => {
   res.status(404).json({ message: `Route not found: ${req.originalUrl}` });
 });
 
-// Global error handler
+// 6. Global error handler
 app.use((err, req, res, next) => {
   console.error(err);
   const statusCode = err.statusCode || 500;
