@@ -1,15 +1,16 @@
 # company-portal
 # Company Portal API & CMS
 
-A secure, modular MERN-stack backend and content management system (CMS) built with **Node.js**, **Express**, and **MongoDB Atlas**. Features role-based access control (RBAC), `HttpOnly` JWT cookie authentication, and complete REST APIs for site settings, dynamic CMS pages, job postings, candidate applications, and contact inquiries.
+A secure, modular MERN-stack company portal, REST API, and content management system (CMS) built with **Node.js**, **Express**, **MongoDB Atlas**, and **React**. Features role-based access control (RBAC), `HttpOnly` JWT cookie authentication, a role-aware admin/staff dashboard, and complete REST APIs for site settings, dynamic CMS pages, job postings, candidate applications, and contact inquiries.
 
 ---
 
 ## Tech Stack
 
+- **Frontend:** React (Vite), Tailwind CSS, Axios
 - **Runtime & Framework:** Node.js, Express
 - **Database:** MongoDB Atlas with Mongoose ODM
-- **Authentication & Security:** JWT (`HttpOnly` cookies), `bcryptjs` password hashing, `cookie-parser`, custom `protect` & `authorize` RBAC middleware
+- **Authentication & Security:** JWT (`HttpOnly` cookies), `bcryptjs` password hashing, `cookie-parser`, CORS, custom `protect` & `authorize` RBAC middleware
 - **Package Manager:** `pnpm`
 - **Testing:** Postman Collection (v2.1)
 
@@ -18,8 +19,12 @@ A secure, modular MERN-stack backend and content management system (CMS) built w
 ## Features & Modules
 
 - **Auth & RBAC:** Secure login, logout, and `/me` session verification with role enforcement (`admin`, `editor`, `hr`).
+- **Role-Aware Dashboard:**
+  - `admin`: Company Settings, CMS Pages, Jobs, Applications, Inquiries
+  - `editor`: CMS Pages
+  - `hr`: Jobs, Applications
 - **Site Settings (Singleton):** Global company configuration (name, tagline, contact details, socials, maintenance mode) with automatic default initialization.
-- **Page Content (CMS):** Dynamic, slug-based page management with section filtering and publish controls.
+- **Page Content (CMS):** Dynamic page management supporting polymorphic lookups (`_id` or `slug`), section filtering, `?all=true` draft/published queries for the dashboard, and publish/unpublish toggles.
 - **Jobs & Applications:** Public job listings and candidate submissions paired with protected HR/Admin review workflows.
 - **Contact Inquiries:** Public inquiry submission with a protected admin/editor inbox and status tracking.
 
@@ -28,17 +33,23 @@ A secure, modular MERN-stack backend and content management system (CMS) built w
 ## Project Structure
 
 ```text
-server/
-├── src/
-│   ├── config/          # Database & environment configuration
-│   ├── controllers/     # Route logic for each module
-│   ├── middleware/      # Auth (protect / authorize) & error handlers
-│   ├── models/          # Mongoose schemas (User, SiteSetting, PageContent, Jobs, Application, ContactInquiry)
-│   ├── routes/          # Express route definitions
-│   ├── seed/            # Admin seeding script (seedAdmin.js)
-│   └── app.js           # Express app & route mounting
-├── .env.example
-└── package.json
+company-portal/
+├── client/
+│   └── src/
+│       ├── api/             # Axios client configuration
+│       ├── context/         # AuthContext (HttpOnly cookie session state)
+│       └── pages/           # Dashboard, Login, Careers, etc.
+└── server/
+    ├── src/
+    │   ├── config/          # Database & environment configuration
+    │   ├── controllers/     # Route logic for each module
+    │   ├── middleware/      # Auth (protect / authorize) & error handlers
+    │   ├── models/          # Mongoose schemas (User, SiteSetting, PageContent, Jobs, Application, ContactInquiry)
+    │   ├── routes/          # Express route definitions
+    │   ├── seed/            # Seeding & user scripts (seedAdmin.js, createUser.js)
+    │   └── app.js           # Express app & route mounting
+    ├── .env.example
+    └── package.json
 ```
 
 ---
@@ -72,15 +83,28 @@ ADMIN_EMAIL=admin@companyportal.com
 ADMIN_PASSWORD=ChooseAStrongPassword123
 ```
 
-### 4. Seed the Initial Admin Account
+### 4. Seed Users & Staff Accounts
+Seed the initial admin account:
+
 ```bash
 node src/seed/seedAdmin.js
 ```
 
-### 5. Run the Server
+Create or update `editor`, `hr`, or additional `admin` accounts via the CLI script (passwords are automatically hashed by the `User` model's `pre('save')` hook; `server/.env` is resolved automatically regardless of working directory):
+
 ```bash
+node src/seed/createUser.js "Abdi Editor" editor@companyportal.com "EditorPass123!" editor
+node src/seed/createUser.js "Abdi HR" hr@companyportal.com "HrPass123!" hr
+```
+
+> Note: Avoid inserting raw passwords directly in MongoDB Atlas—always use a seed/CLI script or a Mongoose-backed endpoint so `bcrypt` hashing runs.
+
+### 5. Run the Server & Client
+```bash
+# Backend API (from server/)
 pnpm dev
 ```
+
 The API will be available at `http://localhost:5000/api`.
 
 ---
@@ -103,11 +127,11 @@ The API will be available at `http://localhost:5000/api`.
 ### Page Content CMS (`/api/pages`)
 | Method | Endpoint | Access | Description |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/` | Public | Get all published pages (supports `?section=`) |
+| `GET` | `/` | Public | Get published pages (supports `?section=` and `?all=true` for drafts) |
 | `GET` | `/:slug` | Public | Get a single published page by slug |
-| `POST` | `/` | `admin`, `editor` | Create a new page |
-| `PUT` | `/:slug` | `admin`, `editor` | Update a page by slug |
-| `DELETE` | `/:slug` | `admin`, `editor` | Delete a page by slug |
+| `POST` | `/` | `admin`, `editor` | Create a new page (supports `body` or `content`, `isPublished`) |
+| `PUT` | `/:idOrSlug` | `admin`, `editor` | Update a page by MongoDB `_id` or `slug` |
+| `DELETE` | `/:idOrSlug` | `admin`, `editor` | Delete a page by MongoDB `_id` or `slug` |
 
 ### Jobs (`/api/jobs`)
 | Method | Endpoint | Access | Description |
