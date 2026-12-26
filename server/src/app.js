@@ -10,6 +10,11 @@ import jobRoutes from './routes/jobRoutes.js';
 import applicationRoutes from './routes/applicationRoutes.js';
 import contactInquiryRoutes from './routes/contactInquiryRoutes.js';
 
+import swaggerUi from 'swagger-ui-express';
+import { openApiSpec } from './config/openapi.js';
+
+
+
 const app = express();
 
 // 1. Security & CORS
@@ -46,6 +51,7 @@ app.use('/api/jobs', jobRoutes);
 app.use('/api/applications', applicationRoutes);
 app.use('/api/pages', pageContentRoutes);
 app.use('/api/settings', settingRoutes);
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openApiSpec));
 
 // 5. 404 handler
 app.use((req, res) => {
