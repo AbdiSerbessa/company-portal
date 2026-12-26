@@ -3,6 +3,7 @@ export const openApiSpec = {
   info: {
     title: 'Company Portal API',
     version: '1.0.0',
+    description: 'REST API for Company Portal auth, RBAC, CMS, jobs, and inquiries.',
   },
   servers: [{ url: 'http://localhost:5000/api' }],
   components: {
@@ -12,11 +13,18 @@ export const openApiSpec = {
         in: 'cookie',
         name: 'jwt',
       },
+      bearerAuth: {
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'JWT',
+      },
     },
     schemas: {
       ErrorResponse: {
         type: 'object',
-        properties: { message: { type: 'string' } },
+        properties: {
+          message: { type: 'string', example: 'Not authorized, invalid or expired token' },
+        },
       },
       User: {
         type: 'object',
@@ -25,6 +33,7 @@ export const openApiSpec = {
           name: { type: 'string' },
           email: { type: 'string' },
           role: { type: 'string', enum: ['admin', 'editor', 'hr'] },
+          isActive: { type: 'boolean' },
         },
       },
       PageInput: {
@@ -70,8 +79,18 @@ export const openApiSpec = {
           },
         },
         responses: {
-          200: { description: 'Logged in' },
-          401: { description: 'Invalid email or password' },
+          200: {
+            description: 'Logged in',
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/User' } },
+            },
+          },
+          401: {
+            description: 'Invalid email or password',
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } },
+            },
+          },
         },
       },
     },
@@ -86,67 +105,205 @@ export const openApiSpec = {
       get: {
         tags: ['Auth'],
         summary: 'Get current user',
-        security: [{ cookieAuth: [] }],
-        responses: { 200: { description: 'Current user' }, 401: { description: 'Unauthorized' } },
+        security: [{ cookieAuth: [] }, { bearerAuth: [] }],
+        responses: {
+          200: {
+            description: 'Current user',
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/User' } },
+            },
+          },
+          401: {
+            description: 'Unauthorized',
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } },
+            },
+          },
+        },
       },
     },
     '/settings': {
-      get: { tags: ['Settings'], summary: 'Get site settings (public)', responses: { 200: { description: 'OK' } } },
+      get: {
+        tags: ['Settings'],
+        summary: 'Get site settings (public)',
+        responses: { 200: { description: 'OK' } },
+      },
       put: {
         tags: ['Settings'],
         summary: 'Update site settings (admin)',
-        security: [{ cookieAuth: [] }],
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object' } } } },
-        responses: { 200: { description: 'Updated' }, 403: { description: 'Forbidden' } },
+        security: [{ cookieAuth: [] }, { bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { type: 'object' } } },
+        },
+        responses: {
+          200: { description: 'Updated' },
+          401: { description: 'Unauthorized' },
+          403: { description: 'Forbidden' },
+        },
       },
     },
     '/pages': {
-      get: { tags: ['CMS'], summary: 'List published pages', responses: { 200: { description: 'OK' } } },
+      get: {
+        tags: ['CMS'],
+        summary: 'List pages (published by default; ?all=true for drafts)',
+        parameters: [
+          {
+            name: 'all',
+            in: 'query',
+            required: false,
+            schema: { type: 'boolean' },
+          },
+        ],
+        responses: { 200: { description: 'OK' } },
+      },
       post: {
         tags: ['CMS'],
         summary: 'Create page (admin/editor)',
-        security: [{ cookieAuth: [] }],
-        requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/PageInput' } } } },
-        responses: { 201: { description: 'Created' }, 403: { description: 'Forbidden' } },
+        security: [{ cookieAuth: [] }, { bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': { schema: { $ref: '#/components/schemas/PageInput' } },
+          },
+        },
+        responses: {
+          201: { description: 'Created' },
+          401: { description: 'Unauthorized' },
+          403: { description: 'Forbidden' },
+        },
+      },
+    },
+    '/pages/{slug}': {
+      get: {
+        tags: ['CMS'],
+        summary: 'Get page by slug',
+        parameters: [{ name: 'slug', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { 200: { description: 'OK' }, 404: { description: 'Not found' } },
       },
     },
     '/pages/{id}': {
       put: {
         tags: ['CMS'],
         summary: 'Update page by ID (admin/editor)',
-        security: [{ cookieAuth: [] }],
+        security: [{ cookieAuth: [] }, { bearerAuth: [] }],
         parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
-        responses: { 200: { description: 'Updated' }, 404: { description: 'Not found' } },
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': { schema: { $ref: '#/components/schemas/PageInput' } },
+          },
+        },
+        responses: {
+          200: { description: 'Updated' },
+          401: { description: 'Unauthorized' },
+          403: { description: 'Forbidden' },
+          404: { description: 'Not found' },
+        },
       },
       delete: {
         tags: ['CMS'],
         summary: 'Delete page by ID (admin/editor)',
-        security: [{ cookieAuth: [] }],
+        security: [{ cookieAuth: [] }, { bearerAuth: [] }],
         parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
-        responses: { 200: { description: 'Deleted' }, 404: { description: 'Not found' } },
+        responses: {
+          200: { description: 'Deleted' },
+          401: { description: 'Unauthorized' },
+          403: { description: 'Forbidden' },
+          404: { description: 'Not found' },
+        },
       },
     },
     '/jobs': {
-      get: { tags: ['Jobs'], summary: 'List jobs', responses: { 200: { description: 'OK' } } },
+      get: {
+        tags: ['Jobs'],
+        summary: 'List jobs',
+        parameters: [
+          {
+            name: 'all',
+            in: 'query',
+            required: false,
+            schema: { type: 'boolean' },
+          },
+        ],
+        responses: { 200: { description: 'OK' } },
+      },
       post: {
         tags: ['Jobs'],
         summary: 'Create job (admin/hr)',
-        security: [{ cookieAuth: [] }],
-        requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/JobInput' } } } },
-        responses: { 201: { description: 'Created' }, 403: { description: 'Forbidden' } },
+        security: [{ cookieAuth: [] }, { bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': { schema: { $ref: '#/components/schemas/JobInput' } },
+          },
+        },
+        responses: {
+          201: { description: 'Created' },
+          401: { description: 'Unauthorized' },
+          403: { description: 'Forbidden' },
+        },
       },
     },
     '/applications': {
       post: {
         tags: ['Jobs'],
         summary: 'Submit job application (public)',
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object' } } } },
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { type: 'object' } } },
+        },
         responses: { 201: { description: 'Submitted' } },
       },
     },
+    '/applications/{id}/status': {
+      patch: {
+        tags: ['Jobs'],
+        summary: 'Update application status (admin/hr)',
+        security: [{ cookieAuth: [] }, { bearerAuth: [] }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['status'],
+                properties: {
+                  status: { type: 'string', enum: ['pending', 'reviewed', 'shortlisted', 'rejected'] },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          200: { description: 'Updated' },
+          401: { description: 'Unauthorized' },
+          403: { description: 'Forbidden' },
+          404: { description: 'Not found' },
+        },
+      },
+    },
     '/inquiries': {
-      get: { tags: ['Inquiries'], summary: 'List contact inquiries', security: [{ cookieAuth: [] }], responses: { 200: { description: 'OK' } } },
-      post: { tags: ['Inquiries'], summary: 'Submit contact inquiry (public)', responses: { 201: { description: 'Submitted' } } },
+      get: {
+        tags: ['Inquiries'],
+        summary: 'List contact inquiries (admin/editor)',
+        security: [{ cookieAuth: [] }, { bearerAuth: [] }],
+        responses: {
+          200: { description: 'OK' },
+          401: { description: 'Unauthorized' },
+          403: { description: 'Forbidden' },
+        },
+      },
+      post: {
+        tags: ['Inquiries'],
+        summary: 'Submit contact inquiry (public)',
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { type: 'object' } } },
+        },
+        responses: { 201: { description: 'Submitted' } },
+      },
     },
   },
 };

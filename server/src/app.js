@@ -13,6 +13,10 @@ import contactInquiryRoutes from './routes/contactInquiryRoutes.js';
 import swaggerUi from 'swagger-ui-express';
 import { openApiSpec } from './config/openapi.js';
 
+import passport from 'passport';
+import cookieParser from 'cookie-parser';
+import { configurePassport } from './config/passport.js';
+
 
 
 const app = express();
@@ -51,7 +55,18 @@ app.use('/api/jobs', jobRoutes);
 app.use('/api/applications', applicationRoutes);
 app.use('/api/pages', pageContentRoutes);
 app.use('/api/settings', settingRoutes);
+
+
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openApiSpec));
+
+
+app.use(express.json());
+app.use(cookieParser());
+
+configurePassport(passport);
+app.use(passport.initialize());
+
+
 
 // 5. 404 handler
 app.use((req, res) => {

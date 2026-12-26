@@ -1,26 +1,26 @@
-import jwt from 'jsonwebtoken';
-import User from '../models/User.js';
+import passport from 'passport';
 
-export const protect = async (req, res, next) => {
-  const token = req.cookies?.jwt;
+export const protect = (req, res, next) => {
+  passport.authenticate('jwt', { session: false }, (err, user, info) => {
+    if (err) {
+      return next(err);
+    }
 
-  if (!token) {
-    return res.status(401).json({ message: 'Not authorized, no token provided' });
-  }
+    if (!req.cookies?.jwt && !req.headers?.authorization) {
+      return res.status(401).json({ message: 'Not authorized, no token provided' });
+    }
 
-  try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await User.findById(decoded.userId).select('-password');
-
-    if (!user || !user.isActive) {
-      return res.status(401).json({ message: 'Not authorized, account unavailable' });
+    if (!user) {
+      const message =
+        info?.message === 'Account unavailable'
+          ? 'Not authorized, account unavailable'
+          : 'Not authorized, invalid or expired token';
+      return res.status(401).json({ message });
     }
 
     req.user = user;
-    next();
-  } catch {
-    return res.status(401).json({ message: 'Not authorized, invalid or expired token' });
-  }
+    return next();
+  })(req, res, next);
 };
 
 export const authorize = (...roles) => {
@@ -30,6 +30,6 @@ export const authorize = (...roles) => {
         message: 'Forbidden: you do not have permission to perform this action',
       });
     }
-    next();
+    return next();
   };
 };
