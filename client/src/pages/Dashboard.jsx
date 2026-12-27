@@ -197,15 +197,25 @@ export default function Dashboard() {
     }
   };
 
-  const handleApplicationStatusChange = async (id, nextStatus) => {
-    try {
-      const { data } = await api.patch(`/applications/${id}`, { status: nextStatus });
-      setApplications((prev) => prev.map((app) => (app._id === id ? data : app)));
-      notify('Application status updated.');
-    } catch (err) {
-      notifyError(err);
-    }
-  };
+ const handleApplicationStatusChange = async (id, nextStatus) => {
+  if (
+    (nextStatus === 'hired' || nextStatus === 'rejected') &&
+    !window.confirm(`Mark this application as "${nextStatus}"?`)
+  ) {
+    return;
+  }
+
+  try {
+    const { data } = await api.patch(`/applications/${id}`, { status: nextStatus });
+    const updated = data?.data || data;
+    setApplications((prev) =>
+      prev.map((app) => (app._id === id ? { ...app, ...updated } : app))
+    );
+    notify('Application status updated.');
+  } catch (err) {
+    notifyError(err);
+  }
+};
 
   const handleDeleteApplication = async (id) => {
     if (!window.confirm('Delete this application?')) return;
