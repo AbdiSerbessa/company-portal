@@ -7,6 +7,7 @@ import {
   getApplications,
   updateApplicationStatus,
   deleteApplication,
+  downloadResume,
 } from '../controllers/applicationController.js';
 import { protect, authorize } from '../middleware/authMiddleware.js';
 
@@ -70,5 +71,11 @@ router
   .route('/:id')
   .patch(protect, authorize('admin', 'hr'), updateApplicationStatus)
   .delete(protect, authorize('admin', 'hr'), deleteApplication);
+  router.get(
+  '/:id/resume',
+  protect,
+  authorize('admin', 'hr'),
+  downloadResume
+);
 
 export default router;

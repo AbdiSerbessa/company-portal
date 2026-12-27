@@ -164,3 +164,30 @@ export const deleteApplication = async (req, res, next) => {
     return next(error);
   }
 };
+// @desc    Download an uploaded resume file
+// @route   GET /api/applications/:id/resume
+// @access  Private (admin, hr)
+export const downloadResume = async (req, res, next) => {
+  try {
+    const application = await Application.findById(req.params.id);
+
+    if (!application || !application.resumeFile?.path) {
+      return res.status(404).json({ message: 'Resume file not found' });
+    }
+
+    const uploadsRoot = path.resolve(process.cwd(), 'uploads/resumes');
+    const filePath = path.resolve(process.cwd(), application.resumeFile.path);
+
+    // Prevent path traversal attacks
+    if (!filePath.startsWith(uploadsRoot + path.sep)) {
+      return res.status(403).json({ message: 'Invalid file path' });
+    }
+
+    return res.download(filePath, application.resumeFile.originalName);
+  } catch (error) {
+    if (error.code === 'ENOENT') {
+      return res.status(404).json({ message: 'Resume file missing on server' });
+    }
+    return next(error);
+  }
+};
