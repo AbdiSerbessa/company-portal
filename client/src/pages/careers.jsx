@@ -9,12 +9,22 @@ const initialForm = {
   coverLetter: '',
 };
 
+const ALLOWED_RESUME_TYPES = [
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+];
+const MAX_RESUME_BYTES = 5 * 1024 * 1024;
+
 export default function Careers() {
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [selectedJob, setSelectedJob] = useState(null);
   const [form, setForm] = useState(initialForm);
+  const [resumeMode, setResumeMode] = useState('file'); // 'file' | 'link'
+  const [resumeFile, setResumeFile] = useState(null);
+  const [fileInputKey, setFileInputKey] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
   const [submitError, setSubmitError] = useState('');
@@ -35,9 +45,17 @@ export default function Careers() {
     fetchJobs();
   }, []);
 
+  const resetResumeInputs = (mode = 'file') => {
+    setResumeMode(mode);
+    setResumeFile(null);
+    setFileInputKey((k) => k + 1);
+    setForm((prev) => ({ ...prev, resumeUrl: '' }));
+  };
+
   const openApplication = (job) => {
     setSelectedJob(job);
     setForm(initialForm);
+    resetResumeInputs('file');
     setSuccessMsg('');
     setSubmitError('');
   };
@@ -46,21 +64,84 @@ export default function Careers() {
     setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
   };
 
+  const handleModeSwitch = (mode) => {
+    setSubmitError('');
+    resetResumeInputs(mode);
+  };
+
+  const handleFileChange = (e) => {
+    const file = e.target.files?.[0] || null;
+    setSubmitError('');
+
+    if (!file) {
+      setResumeFile(null);
+      return;
+    }
+
+    if (!ALLOWED_RESUME_TYPES.includes(file.type)) {
+      setResumeFile(null);
+      setFileInputKey((k) => k + 1);
+      setSubmitError('Only PDF, DOC, and DOCX files are allowed.');
+      return;
+    }
+
+    if (file.size > MAX_RESUME_BYTES) {
+      setResumeFile(null);
+      setFileInputKey((k) => k + 1);
+      setSubmitError('Resume file must be 5 MB or smaller.');
+      return;
+    }
+
+    setResumeFile(file);
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!selectedJob) return;
+
+    const trimmedUrl = form.resumeUrl.trim();
+    if (resumeMode === 'file' && !resumeFile) {
+      setSubmitError('Please upload a resume file or switch to Resume Link.');
+      return;
+    }
+    if (resumeMode === 'link' && !trimmedUrl) {
+      setSubmitError('Please enter a resume link or switch to Upload File.');
+      return;
+    }
 
     setSubmitting(true);
     setSubmitError('');
     setSuccessMsg('');
 
     try {
-      await api.post('/applications', {
-        jobId: selectedJob._id,
-        ...form,
-      });
+      if (resumeMode === 'file' && resumeFile) {
+        const payload = new FormData();
+        payload.append('jobId', selectedJob._id);
+        payload.append('applicantName', form.applicantName.trim());
+        payload.append('applicantEmail', form.applicantEmail.trim());
+        if (form.phone.trim()) payload.append('phone', form.phone.trim());
+        if (form.coverLetter.trim()) {
+          payload.append('coverLetter', form.coverLetter.trim());
+        }
+        payload.append('resume', resumeFile);
+
+        await api.post('/applications', payload, {
+          headers: { 'Content-Type': undefined },
+        });
+      } else {
+        await api.post('/applications', {
+          jobId: selectedJob._id,
+          applicantName: form.applicantName.trim(),
+          applicantEmail: form.applicantEmail.trim(),
+          phone: form.phone.trim(),
+          resumeUrl: trimmedUrl,
+          coverLetter: form.coverLetter.trim(),
+        });
+      }
+
       setSuccessMsg(`Application submitted for ${selectedJob.title}!`);
       setForm(initialForm);
+      resetResumeInputs(resumeMode);
     } catch (err) {
       setSubmitError(
         err.response?.data?.message || 'Could not submit application.'
@@ -221,17 +302,60 @@ export default function Careers() {
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-slate-700">
-                      Resume / CV Link
-                    </label>
-                    <input
-                      type="url"
-                      name="resumeUrl"
-                      value={form.resumeUrl}
-                      onChange={handleChange}
-                      placeholder="https://..."
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
-                    />
+                    <div className="mb-1.5 flex items-center justify-between">
+                      <span className="text-xs font-medium text-slate-700">
+                        Resume / CV *
+                      </span>
+                      <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => handleModeSwitch('file')}
+                          className={`cursor-pointer rounded-md px-2.5 py-1 font-medium transition ${
+                            resumeMode === 'file'
+                              ? 'bg-white text-slate-900 shadow-xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          Upload File
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleModeSwitch('link')}
+                          className={`cursor-pointer rounded-md px-2.5 py-1 font-medium transition ${
+                            resumeMode === 'link'
+                              ? 'bg-white text-slate-900 shadow-xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          Link
+                        </button>
+                      </div>
+                    </div>
+
+                    {resumeMode === 'file' ? (
+                      <>
+                        <input
+                          key={fileInputKey}
+                          type="file"
+                          name="resume"
+                          accept=".pdf,.doc,.docx"
+                          onChange={handleFileChange}
+                          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 file:mr-3 file:rounded-md file:border-0 file:bg-blue-50 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-blue-700 hover:file:bg-blue-100"
+                        />
+                        <p className="mt-1 text-[11px] text-slate-500">
+                          PDF, DOC, or DOCX up to 5 MB.
+                        </p>
+                      </>
+                    ) : (
+                      <input
+                        type="url"
+                        name="resumeUrl"
+                        value={form.resumeUrl}
+                        onChange={handleChange}
+                        placeholder="https://..."
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+                      />
+                    )}
                   </div>
 
                   <div>
