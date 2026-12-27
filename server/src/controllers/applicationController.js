@@ -1,5 +1,27 @@
+import fs from 'fs/promises';
+import path from 'path';
 import Application from '../models/Application.js';
 import Job from '../models/Jobs.js';
+
+const cleanupUploadedFile = async (file) => {
+  if (!file?.path) return;
+  try {
+    await fs.unlink(file.path);
+  } catch (err) {
+    if (err.code !== 'ENOENT') {
+      console.error('Failed to remove uploaded resume:', err.message);
+    }
+  }
+};
+
+const isValidHttpUrl = (value) => {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
 
 // @desc    Submit a job application
 // @route   POST /api/applications
@@ -7,16 +29,36 @@ import Job from '../models/Jobs.js';
 export const submitApplication = async (req, res, next) => {
   try {
     const jobId = req.body.job || req.body.jobId;
-    const fullName = req.body.fullName || req.body.applicantName;
-    const email = req.body.email || req.body.applicantEmail;
-    const { phone, coverLetter, resumeUrl } = req.body;
+    const fullName = (req.body.fullName || req.body.applicantName || '').trim();
+    const email = (req.body.email || req.body.applicantEmail || '').trim();
+    const phone = req.body.phone?.trim();
+    const coverLetter = req.body.coverLetter?.trim();
+    const rawResumeUrl = req.body.resumeUrl?.trim();
 
     if (!jobId) {
+      await cleanupUploadedFile(req.file);
       return res.status(400).json({ message: 'Job ID is required' });
+    }
+
+    if (!fullName || !email) {
+      await cleanupUploadedFile(req.file);
+      return res.status(400).json({ message: 'Full name and email are required' });
+    }
+
+    if (!req.file && !rawResumeUrl) {
+      return res
+        .status(400)
+        .json({ message: 'Please upload a resume file or provide a resume link' });
+    }
+
+    if (rawResumeUrl && !isValidHttpUrl(rawResumeUrl)) {
+      await cleanupUploadedFile(req.file);
+      return res.status(400).json({ message: 'Resume link must be a valid HTTP or HTTPS URL' });
     }
 
     const existingJob = await Job.findById(jobId);
     if (!existingJob) {
+      await cleanupUploadedFile(req.file);
       return res.status(404).json({ message: 'Job posting not found' });
     }
 
@@ -24,10 +66,21 @@ export const submitApplication = async (req, res, next) => {
       existingJob.isOpen === false ||
       (existingJob.status && existingJob.status !== 'open')
     ) {
+      await cleanupUploadedFile(req.file);
       return res
         .status(400)
         .json({ message: 'This job is no longer accepting applications' });
     }
+
+    const resumeFile = req.file
+      ? {
+          originalName: req.file.originalname,
+          storedName: req.file.filename,
+          mimeType: req.file.mimetype,
+          size: req.file.size,
+          path: path.relative(process.cwd(), req.file.path),
+        }
+      : undefined;
 
     const application = await Application.create({
       job: jobId,
@@ -35,12 +88,14 @@ export const submitApplication = async (req, res, next) => {
       email,
       phone,
       coverLetter,
-      resumeUrl,
+      resumeUrl: rawResumeUrl || undefined,
+      resumeFile,
     });
 
-    res.status(201).json(application);
+    return res.status(201).json(application);
   } catch (error) {
-    next(error);
+    await cleanupUploadedFile(req.file);
+    return next(error);
   }
 };
 
@@ -57,9 +112,9 @@ export const getApplications = async (req, res, next) => {
       .sort({ createdAt: -1 })
       .populate('job', 'title department status');
 
-    res.status(200).json(applications);
+    return res.status(200).json(applications);
   } catch (error) {
-    next(error);
+    return next(error);
   }
 };
 
@@ -83,9 +138,9 @@ export const updateApplicationStatus = async (req, res, next) => {
       return res.status(404).json({ message: 'Application not found' });
     }
 
-    res.status(200).json(application);
+    return res.status(200).json(application);
   } catch (error) {
-    next(error);
+    return next(error);
   }
 };
 
@@ -100,8 +155,12 @@ export const deleteApplication = async (req, res, next) => {
       return res.status(404).json({ message: 'Application not found' });
     }
 
-    res.status(200).json({ message: 'Application deleted successfully' });
+    if (application.resumeFile?.path) {
+      await cleanupUploadedFile({ path: path.resolve(process.cwd(), application.resumeFile.path) });
+    }
+
+    return res.status(200).json({ message: 'Application deleted successfully' });
   } catch (error) {
-    next(error);
+    return next(error);
   }
 };

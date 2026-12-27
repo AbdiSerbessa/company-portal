@@ -14,7 +14,7 @@ import swaggerUi from 'swagger-ui-express';
 import { openApiSpec } from './config/openapi.js';
 
 import passport from 'passport';
-import cookieParser from 'cookie-parser';
+
 import { configurePassport } from './config/passport.js';
 
 
@@ -34,6 +34,9 @@ app.use(
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
+
+configurePassport(passport);
+app.use(passport.initialize());
 
 if (process.env.NODE_ENV !== 'production') {
   app.use(morgan('dev'));
@@ -60,11 +63,6 @@ app.use('/api/settings', settingRoutes);
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openApiSpec));
 
 
-app.use(express.json());
-app.use(cookieParser());
-
-configurePassport(passport);
-app.use(passport.initialize());
 
 
 
