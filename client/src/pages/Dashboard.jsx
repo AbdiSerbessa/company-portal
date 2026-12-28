@@ -32,6 +32,14 @@ const STATUS_BADGES = {
   hired: 'bg-purple-100 text-purple-700',
 };
 
+const slugify = (text) =>
+  text
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-');
+
 export default function Dashboard() {
   const { user } = useAuth();
   const allowedTabs = ROLE_TABS[user?.role] || ['pages'];
@@ -54,6 +62,7 @@ export default function Dashboard() {
   });
   const [pages, setPages] = useState([]);
   const [pageFilter, setPageFilter] = useState('all'); // 'all' | 'published' | 'drafts'
+  const [editingPageId, setEditingPageId] = useState(null);
   const [newPage, setNewPage] = useState({ title: '', slug: '', content: '', isPublished: true });
   const [jobs, setJobs] = useState([]);
   const [newJob, setNewJob] = useState({
@@ -67,6 +76,7 @@ export default function Dashboard() {
   const [applications, setApplications] = useState([]);
   const [notifyEmailById, setNotifyEmailById] = useState({});
   const [inquiries, setInquiries] = useState([]);
+  const [inquirySearch, setInquirySearch] = useState('');
 
   const notify = (msg) => {
     setError('');
@@ -130,22 +140,45 @@ export default function Dashboard() {
     }
   };
 
-  const handleCreatePage = async (e) => {
+  const handleSavePage = async (e) => {
     e.preventDefault();
     try {
-      const createdPublished = newPage.isPublished;
-      await api.post('/pages', {
+      const payload = {
         title: newPage.title,
         slug: newPage.slug,
         body: newPage.content,
-        isPublished: createdPublished,
-      });
+        isPublished: newPage.isPublished,
+      };
+
+      if (editingPageId) {
+        await api.put(`/pages/${editingPageId}`, payload);
+        notify('CMS page updated.');
+      } else {
+        await api.post('/pages', payload);
+        notify(newPage.isPublished ? 'CMS page published.' : 'CMS page saved as draft.');
+      }
+
+      setEditingPageId(null);
       setNewPage({ title: '', slug: '', content: '', isPublished: true });
-      notify(createdPublished ? 'CMS page published.' : 'CMS page saved as draft.');
       await loadTabData('pages');
     } catch (err) {
       notifyError(err);
     }
+  };
+
+  const handleEditPage = (page) => {
+    setEditingPageId(page._id);
+    setNewPage({
+      title: page.title || '',
+      slug: page.slug || '',
+      content: page.body || page.content || '',
+      isPublished: Boolean(page.isPublished),
+    });
+  };
+
+  const handleCancelEditPage = () => {
+    setEditingPageId(null);
+    setNewPage({ title: '', slug: '', content: '', isPublished: true });
   };
 
   const handleTogglePublish = async (page) => {
@@ -160,8 +193,12 @@ export default function Dashboard() {
   };
 
   const handleDeletePage = async (id) => {
+    if (!window.confirm('Delete this page?')) return;
     try {
       await api.delete(`/pages/${id}`);
+      if (editingPageId === id) {
+        handleCancelEditPage();
+      }
       notify('Page deleted.');
       await loadTabData('pages');
     } catch (err) {
@@ -189,6 +226,7 @@ export default function Dashboard() {
   };
 
   const handleDeleteJob = async (id) => {
+    if (!window.confirm('Delete this job posting?')) return;
     try {
       await api.delete(`/jobs/${id}`);
       notify('Job deleted.');
@@ -246,10 +284,31 @@ export default function Dashboard() {
     }
   };
 
+  const handleDeleteInquiry = async (id) => {
+    if (!window.confirm('Delete this inquiry?')) return;
+    try {
+      await api.delete(`/inquiries/${id}`);
+      setInquiries((prev) => prev.filter((inq) => inq._id !== id));
+      notify('Inquiry deleted.');
+    } catch (err) {
+      notifyError(err);
+    }
+  };
+
   const visiblePages = pages.filter((page) => {
     if (pageFilter === 'published') return Boolean(page.isPublished);
     if (pageFilter === 'drafts') return !page.isPublished;
     return true;
+  });
+
+  const visibleInquiries = inquiries.filter((inq) => {
+    const q = inquirySearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      inq.name?.toLowerCase().includes(q) ||
+      inq.email?.toLowerCase().includes(q) ||
+      inq.subject?.toLowerCase().includes(q)
+    );
   });
 
   return (
@@ -323,16 +382,36 @@ export default function Dashboard() {
       {activeTab === 'pages' && (
         <div className="grid gap-8 lg:grid-cols-2">
           <form
-            onSubmit={handleCreatePage}
+            onSubmit={handleSavePage}
             className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
           >
-            <h2 className="text-lg font-semibold text-slate-900">Create CMS Page</h2>
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-semibold text-slate-900">
+                {editingPageId ? 'Edit CMS Page' : 'Create CMS Page'}
+              </h2>
+              {editingPageId && (
+                <button
+                  type="button"
+                  onClick={handleCancelEditPage}
+                  className="cursor-pointer text-xs font-medium text-slate-600 hover:underline"
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
             <input
               type="text"
               placeholder="Title"
               required
               value={newPage.title}
-              onChange={(e) => setNewPage((p) => ({ ...p, title: e.target.value }))}
+              onChange={(e) => {
+                const title = e.target.value;
+                setNewPage((p) => ({
+                  ...p,
+                  title,
+                  slug: editingPageId ? p.slug : slugify(title),
+                }));
+              }}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
             <input
@@ -359,12 +438,23 @@ export default function Dashboard() {
               />
               Published
             </label>
-            <button
-              type="submit"
-              className="cursor-pointer rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-500"
-            >
-              Add Page
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="submit"
+                className="cursor-pointer rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-500"
+              >
+                {editingPageId ? 'Save Changes' : 'Add Page'}
+              </button>
+              {editingPageId && (
+                <button
+                  type="button"
+                  onClick={handleCancelEditPage}
+                  className="cursor-pointer rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
           </form>
 
           <div className="space-y-3">
@@ -427,6 +517,12 @@ export default function Dashboard() {
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-3">
+                    <button
+                      onClick={() => handleEditPage(page)}
+                      className="cursor-pointer text-xs font-medium text-slate-700 hover:underline"
+                    >
+                      Edit
+                    </button>
                     <button
                       onClick={() => handleTogglePublish(page)}
                       className="cursor-pointer text-xs font-medium text-blue-600 hover:underline"
@@ -656,23 +752,58 @@ export default function Dashboard() {
       {/* TAB: INQUIRIES */}
       {activeTab === 'inquiries' && (
         <div className="space-y-3">
-          <h2 className="text-lg font-semibold text-slate-900">Contact Inquiries</h2>
-          {inquiries.length === 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-lg font-semibold text-slate-900">
+              Contact Inquiries ({visibleInquiries.length})
+            </h2>
+            <input
+              type="text"
+              placeholder="Search name, email, or subject..."
+              value={inquirySearch}
+              onChange={(e) => setInquirySearch(e.target.value)}
+              className="w-full max-w-xs rounded-lg border border-slate-300 px-3 py-1.5 text-sm outline-none focus:border-blue-600"
+            />
+          </div>
+
+          {visibleInquiries.length === 0 ? (
             <p className="rounded-xl border border-dashed border-slate-300 p-6 text-sm text-slate-500">
-              No inquiries received yet.
+              {inquiries.length === 0
+                ? 'No inquiries received yet.'
+                : 'No inquiries match your search.'}
             </p>
           ) : (
-            inquiries.map((inq) => (
+            visibleInquiries.map((inq) => (
               <div
                 key={inq._id}
-                className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+                className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
               >
-                <div className="flex items-center justify-between">
-                  <p className="font-semibold text-slate-900">{inq.subject}</p>
-                  <span className="text-xs text-slate-500">{inq.email}</span>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="font-semibold text-slate-900">{inq.subject}</p>
+                    <p className="text-xs text-slate-500">
+                      <span className="font-medium text-slate-700">{inq.name}</span> · {inq.email}
+                      {inq.createdAt ? ` · ${new Date(inq.createdAt).toLocaleDateString()}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <a
+                      href={`mailto:${inq.email}?subject=${encodeURIComponent(
+                        `Re: ${inq.subject || 'Your Inquiry'}`
+                      )}`}
+                      className="rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-100"
+                    >
+                      Reply
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteInquiry(inq._id)}
+                      className="cursor-pointer rounded-lg bg-red-50 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100"
+                    >
+                      Delete
+                    </button>
+                  </div>
                 </div>
-                <p className="text-xs font-medium text-slate-600">{inq.name}</p>
-                <p className="mt-2 text-sm text-slate-700">{inq.message}</p>
+                <p className="mt-3 whitespace-pre-line text-sm text-slate-700">{inq.message}</p>
               </div>
             ))
           )}
