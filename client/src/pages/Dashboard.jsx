@@ -65,12 +65,13 @@ export default function Dashboard() {
     isOpen: true,
   });
   const [applications, setApplications] = useState([]);
+  const [notifyEmailById, setNotifyEmailById] = useState({});
   const [inquiries, setInquiries] = useState([]);
 
   const notify = (msg) => {
     setError('');
     setMessage(msg);
-    setTimeout(() => setMessage(''), 3000);
+    setTimeout(() => setMessage(''), 4000);
   };
 
   const notifyError = (err) => {
@@ -197,25 +198,42 @@ export default function Dashboard() {
     }
   };
 
- const handleApplicationStatusChange = async (id, nextStatus) => {
-  if (
-    (nextStatus === 'hired' || nextStatus === 'rejected') &&
-    !window.confirm(`Mark this application as "${nextStatus}"?`)
-  ) {
-    return;
-  }
+  const handleApplicationStatusChange = async (id, nextStatus) => {
+    const shouldNotify = notifyEmailById[id] ?? true;
 
-  try {
-    const { data } = await api.patch(`/applications/${id}`, { status: nextStatus });
-    const updated = data?.data || data;
-    setApplications((prev) =>
-      prev.map((app) => (app._id === id ? { ...app, ...updated } : app))
-    );
-    notify('Application status updated.');
-  } catch (err) {
-    notifyError(err);
-  }
-};
+    if (
+      (nextStatus === 'hired' || nextStatus === 'rejected') &&
+      !window.confirm(
+        shouldNotify
+          ? `Mark this application as "${nextStatus}" and send an email to the applicant?`
+          : `Mark this application as "${nextStatus}" without sending an email?`
+      )
+    ) {
+      return;
+    }
+
+    try {
+      const { data } = await api.patch(`/applications/${id}`, {
+        status: nextStatus,
+        notifyApplicant: shouldNotify,
+      });
+      const updated = data?.data || data;
+
+      setApplications((prev) =>
+        prev.map((app) => (app._id === id ? { ...app, ...updated } : app))
+      );
+
+      if (updated.emailSent) {
+        notify('Application status updated and email sent.');
+      } else if (updated.emailError) {
+        notify(`Status updated, but email failed: ${updated.emailError}`);
+      } else {
+        notify('Application status updated.');
+      }
+    } catch (err) {
+      notifyError(err);
+    }
+  };
 
   const handleDeleteApplication = async (id) => {
     if (!window.confirm('Delete this application?')) return;
@@ -519,6 +537,8 @@ export default function Dashboard() {
           ) : (
             applications.map((app) => {
               const status = app.status || 'pending';
+              const shouldNotify = notifyEmailById[app._id] ?? true;
+
               return (
                 <div
                   key={app._id}
@@ -537,6 +557,16 @@ export default function Dashboard() {
                         >
                           {status}
                         </span>
+                        {app.emailSent && (
+                          <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                            Email sent
+                          </span>
+                        )}
+                        {app.emailError && (
+                          <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                            Email failed
+                          </span>
+                        )}
                       </div>
                       <p className="text-xs text-slate-500">
                         {app.email}
@@ -547,9 +577,27 @@ export default function Dashboard() {
                           Role: {app.job.title}
                         </p>
                       )}
+                      {app.emailError && (
+                        <p className="mt-1 text-xs text-amber-700">{app.emailError}</p>
+                      )}
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="flex cursor-pointer items-center gap-1.5 text-xs text-slate-600">
+                        <input
+                          type="checkbox"
+                          checked={shouldNotify}
+                          onChange={(e) =>
+                            setNotifyEmailById((prev) => ({
+                              ...prev,
+                              [app._id]: e.target.checked,
+                            }))
+                          }
+                          className="rounded border-slate-300"
+                        />
+                        Notify email
+                      </label>
+
                       <select
                         value={status}
                         onChange={(e) => handleApplicationStatusChange(app._id, e.target.value)}
