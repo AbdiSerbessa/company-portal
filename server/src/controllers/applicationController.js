@@ -2,6 +2,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import Application from '../models/Application.js';
 import Job from '../models/Jobs.js';
+import { sendApplicationStatusEmail } from '../utils/mailer.js';
 
 const cleanupUploadedFile = async (file) => {
   if (!file?.path) return;
@@ -124,6 +125,13 @@ export const getApplications = async (req, res, next) => {
 export const updateApplicationStatus = async (req, res, next) => {
   try {
     const { status, notes } = req.body;
+
+    const existing = await Application.findById(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ message: 'Application not found' });
+    }
+
+    const previousStatus = existing.status;
     const updates = {};
     if (status !== undefined) updates.status = status;
     if (notes !== undefined) updates.notes = notes;
@@ -134,11 +142,34 @@ export const updateApplicationStatus = async (req, res, next) => {
       { new: true, runValidators: true }
     ).populate('job', 'title department status');
 
-    if (!application) {
-      return res.status(404).json({ message: 'Application not found' });
+    const statusChanged =
+      status !== undefined &&
+      application.status !== previousStatus &&
+      application.status !== 'pending';
+
+    let emailSent = false;
+    let emailError = null;
+
+    if (statusChanged && application.email) {
+      try {
+        const result = await sendApplicationStatusEmail({
+          to: application.email,
+          applicantName: application.fullName,
+          jobTitle: application.job?.title,
+          status: application.status,
+        });
+        emailSent = Boolean(result?.sent);
+      } catch (err) {
+        emailError = err.message || 'Failed to send status notification email';
+        console.error('Failed to send application status email:', err);
+      }
     }
 
-    return res.status(200).json(application);
+    return res.status(200).json({
+      ...application.toObject(),
+      emailSent,
+      emailError,
+    });
   } catch (error) {
     return next(error);
   }
